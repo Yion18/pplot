@@ -2,17 +2,17 @@ import numpy as np
 import pandas as pd
 import os
 import inspect
-import sys
+# import sys
 import cv2
-import time
-from typing import Optional, Type, List, TextIO, Union, Callable
+# import time
+from typing import Optional, TextIO, Union, Callable
 from pandas.io.excel import ExcelFile
 import getpass
 import pathlib
 import re
-import playsound # type: ignore[misc]
+# import playsound3 # type: ignore[misc]
 import classModifier as cM
-import threading
+# import threading
 
 import xlsxwriter # type: ignore
 from openpyxl.styles import PatternFill, Border, Alignment, Side
@@ -20,46 +20,17 @@ from openpyxl.cell import MergedCell
 from openpyxl import load_workbook
 from openpyxl.utils import range_boundaries
 
+import QOLManager as qolm
+
+# =================== TODO
+# clean code
+# ajouter plotTemplate: give a point and x values => drawn a line
+# ajouter plotTemplate: mean and str on graphs
+
 
 
 
 # =================== DIVERS
-
-# loading bar
-def loading_bar(current, total, bar_length=10):
-    percent = current / total
-    filled = int(bar_length * percent)
-    bar = "#" * filled + "-" * (bar_length - filled)
-    sys.stdout.write(f"\r|{bar}| {int(percent*100)}%")
-    sys.stdout.flush()
-
-
-def notif(sound='apple', sleep=0):
-    def playsoundPersonal(sound):
-        soundPath=ourPathCommon+r"\DownloadSounds"
-        match sound:
-            case 'apple':
-                playsound.playsound(soundPath+r"\ApplePay.mp3")
-            case 'sus':
-                playsound.playsound(soundPath+r"\susSoundEffect.mp3")
-            case 'error':
-                playsound.playsound(soundPath+r"\Windows_xp_Error.mp3")
-                
-    sound_thread = threading.Thread(target=playsoundPersonal, args=((sound,)))
-    # Start the thread. This runs the playsound function without blocking the main code.
-    sound_thread.start()
-    time.sleep(sleep)
-    # sounds : apple, sus, error
-
-
-def printDebug(toPrint:str):
-    frame = inspect.currentframe()
-    if frame is not None and printDebug_b:
-        caller = frame.f_back
-        if caller is not None:
-            info = inspect.getframeinfo(caller)
-            print(f'Info : [{os.path.basename(info.filename)}] {info.function} : ', toPrint)
-    return
 
 
 
@@ -88,7 +59,6 @@ if current_frame is not None:
 else:
    raise RuntimeError("CurrentFrame introuvable chépakoi, demander à mypy")
 
-printDebug_b=True
 
 # =================== FILE TO START
 workingDirectory=ourPathCommon+directoryToCall
@@ -113,31 +83,6 @@ excelExtension=['.xlsx', '.xls', '.xlsm', '.xlsb']
 floatComparisonThreshold=1e-15
 
 
-
-# =================== ERRORS
-def errorTypes(errorToCheck: BaseException, errorTypesTbl: Optional[Type[BaseException]|List[Type[BaseException]]] = None,errorMessages: Optional[List[str]|str] = None,functionName: str = '', doAskContinue:tuple[bool, str]=(False, 'continue')) -> None:
-    notif('error', sleep=1.5)
-    if errorTypesTbl is None:
-        errorTypesTbl = []
-    if errorMessages is None:
-        errorMessages = []
-
-    if not isinstance(errorMessages, list):
-        errorMessages=[errorMessages]
-    if not isinstance(errorTypesTbl, list):
-        errorTypesTbl=[errorTypesTbl]
-    errorTypesTbl.append(BaseException)
-    errorMessages.append("Unknown Error: "+str(type(errorToCheck))+" "+ str(errorToCheck))
-
-    for idx, errorType in enumerate(errorTypesTbl):
-        if errorType is not None and isinstance(errorToCheck, errorType):
-            callerFile = (os.path.abspath(inspect.stack()[1].filename)).split('Python\\')[-1]
-            print(f"Error [{callerFile}] {functionName}\n" + errorMessages[idx])
-            break
-    if doAskContinue[0]:
-        input('Program paused, press any key to '+('continue' if doAskContinue[1]=='' else doAskContinue[1]))
-    print("Program has been stopped due to an error.")
-    sys.exit()
 
 
 # =================== FILES STRINGS
@@ -178,7 +123,7 @@ def readFile(PathFileAndExt:str, iWantDF=False,**kwargs)-> TextIO | ExcelFile | 
                 raise cM.UnreadFileError(PathFileAndExt)
         return openedFile
     except Exception as e:
-        errorTypes(e,[ValueError, FileNotFoundError, cM.UnreadFileError, PermissionError],[f"Wrong file name: {PathFileAndExt}:{e}", "File not Found: "+str(PathFileAndExt), str(e), str(e)], "readFile", doAskContinue=(True, 'retry'))
+        qolm.errorTypes(e,[ValueError, FileNotFoundError, cM.UnreadFileError, PermissionError],[f"Wrong file name: {PathFileAndExt}:{e}", "File not Found: "+str(PathFileAndExt), str(e), str(e)], "readFile", doAskContinue=(True, 'retry'))
         return readFile(PathFileAndExt, iWantDF, **kwargs)
 
 
@@ -238,13 +183,13 @@ def writeListInTxtFile(filePathAndName, listToWrite):
 def writeDfInCSVFile(filePathAndName, df):
     if (df is None):# or df.empty:
         # printDebug(f'Info : [common] writeDfInCSVFile : could not write df in {filePathAndName}')
-        printDebug(f'programm did not write Nonetype df in {filePathAndName}')
+        qolm.printDebug(f'programm did not write Nonetype df in {filePathAndName}')
         return
     filePathAndName=addFileExt(filePathAndName, 'csv')
     try:
         df.to_csv(filePathAndName)
     except Exception as e:
-        errorTypes(e, [PermissionError], f'Permission Denied : {filePathAndName}', 'cmn.writeDfInCSVFile', doAskContinue=[True, 'retry'])
+        qolm.errorTypes(e, [PermissionError], f'Permission Denied : {filePathAndName}', 'cmn.writeDfInCSVFile', doAskContinue=[True, 'retry'])
         return writeDfInCSVFile(filePathAndName, df)
 
 
@@ -256,6 +201,9 @@ def writeDfInCSVFile(filePathAndName, df):
 # condFormatingColumn={'columnToFormat' : (valueReference (if next is True put here true to have checkboxes, otherwise it is just true false), True for (TRUE/FALSE) // False for greater or less than, (color1, color2)), ...}
 def writeDfInExcel(filePathAndName, df, sheet_name='Sheet1', functionToApplyOnExcelFormating:Optional[Callable]=None, kwargsForSpeFuntion:dict={}, condFormatingColumn:dict={}, nbOfLinesPerColor=1, mergeCellsFromColumn=[]):
     try:
+        folderPath=os.path.dirname(filePathAndName)
+        if not os.path.exists(folderPath):
+            os.makedirs(folderPath)
         filePathAndName=addFileExt(filePathAndName, 'xlsx')
         with pd.ExcelWriter(filePathAndName, engine='xlsxwriter') as writer:
             df.to_excel(writer, index=False, sheet_name=sheet_name)
@@ -505,10 +453,10 @@ def writeDfInExcel(filePathAndName, df, sheet_name='Sheet1', functionToApplyOnEx
 
                 numLigne += 1
             wb.save(filePathAndName)
-
+        return
 
     except Exception as e:
-        errorTypes(e, [PermissionError], f'Permission Denied : {filePathAndName}', 'writeDfInExcel', doAskContinue=(True, 'retry'))
+        qolm.errorTypes(e, [PermissionError], f'Permission Denied : {filePathAndName}', 'writeDfInExcel', doAskContinue=(True, 'retry'))
         return writeDfInExcel(filePathAndName, df, sheet_name, functionToApplyOnExcelFormating, kwargsForSpeFuntion, condFormatingColumn, nbOfLinesPerColor)
 
 
@@ -519,7 +467,7 @@ def startFunctionIfFileDoesntExist(filePathName, function1:Callable, function2:O
     else:
         _, nameFile, extFile=giveMeFilePathAndNameAndExt(filePathName)
         # print(f'Info : [common] startFunctionIfFileDoesntExist : {function1.__name__} not started for file "{nameFile+extFile}".')
-        printDebug(f'{function1.__name__} not started for file "{nameFile+extFile}".')
+        qolm.printDebug(f'{function1.__name__} not started for file "{nameFile+extFile}".')
         return None if function2 is None else function2(**kwargsFunction2)
 
 
