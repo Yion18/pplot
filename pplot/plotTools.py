@@ -4,7 +4,11 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.pyplot import Figure
 import matplotlib
-matplotlib.use("qt5agg")
+
+try:
+    matplotlib.use("qtagg")
+except ImportError:
+    matplotlib.use("Agg")  # Repli automatique si Qt n'est pas disponible
 
 ourPath=os.path.dirname(os.path.abspath(__file__))
 
@@ -65,8 +69,27 @@ def doNeedToTakeOutPoints(x, y, separatePointsThreshold):
     return [xToPlot, yToPlot]
 
 
-def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=None,*, xerr=None, yerr=None, legend=[], isLog:list[bool, bool]=[False, False], isHistogram=False, separatePointsThreshold=0, grids=[{'which':'major', 'axis':'both'}], limit=[[None, None],[None, None]], axisTicksRotation:list[float, float]=[0,0], fontSIZE=12, plotSize=[None, None], showPlot=True, **kwargs):
+def mean_array(array:np.array, isLog=False):
+    '''
+    Takes array of size n
+    Outputs array with middle of the bins of size n-1
+    '''
+    if isLog:
+        return np.sqrt(array[:-1] * array[1:])
+    else:
+        return np.convolve(array, [0.5, 0.5], mode='valid')
 
+
+def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=None,*, xerr=None, yerr=None, legend=[], isLog:list[bool, bool]=[False, False], isHistogram=False, separatePointsThreshold=0, grids=[{'which':'major', 'axis':'both'}], limit=[[None, None],[None, None]], axisTicksRotation:list[float, float]=[0,0], fontSIZE=12, plotSize=[None, None], showPlot=True, binWidth=1, axvlines:list[dict] | None=None, annotations:list[dict] | None=None, **kwargs):
+
+    # annotate, usage:
+    # annotations=[{
+    #     "text": f"x2 = {x2:.6e} s",
+    #     "xy": (x2, half_max),
+    #     "xytext": (20, 30),
+    #     "textcoords": "offset points",
+    #     "arrowprops": {"arrowstyle": "->", "color": "black"},
+    # }]
 
     x=list(filter(lambda e: e is not None, x))
     y=list(filter(lambda e: e is not None, y))
@@ -97,31 +120,68 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
     # Extract kwargs once
     kwargs_list = extractKWArgs(len(x_list), **kwargs) if isXListOfList else [kwargs]
 
-    # WHICH PLOT TYPE
-    # Use plot or errorbar
-    plotFunction=ax.errorbar if any(hasErrors) else ax.plot # Pas utile FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
-    # Histogram
-    if isHistogram: kwargs['drawstyle']='steps-mid'
-    # If x_axis is strings -> we do histogram like
+    isHistogramPerPlot = isinstance(isHistogram, (list, tuple, np.ndarray))
+    if isHistogramPerPlot and len(isHistogram) != len(x_list):
+        raise ValueError("plotTemplate : isHistogram must contain one boolean per plot")
+
+    # If x_axis is strings -> use the same categories for every plot.
     if isinstance(x_list[0][0], str):
         if not all(lst == x_list[0] for lst in x_list):
-            raise KeyError(f"plotTemplate : x lists must be the same if used with str")
+            raise KeyError("plotTemplate : x lists must be the same if used with str")
         plt.xticks(ticks=range(len(x_list[0])), labels=x_list[0])
 
     for i in range(len(x_list)):
-        # Process data
-        xToPlot, yToPlot = doNeedToTakeOutPoints(x_list[i], y_list[i], separatePointsThreshold)
-        
         # Get kwargs for this line
         kwargsTmp = kwargs_list[i][0] if isXListOfList else kwargs.copy()
-        # print(kwargsTmp)
+
+        hasExtraEdge = len(x_list[i]) == len(y_list[i]) + 1
+        histogramRequested = isHistogram[i] if isHistogramPerPlot else isHistogram
+        useHistogram = hasExtraEdge if not isHistogramPerPlot and not histogramRequested else bool(histogramRequested)
+
+        if hasExtraEdge:
+            x_edges = np.asarray(x_list[i])
+            widths = np.diff(x_edges)
+            # x_centers = x_edges[:-1] + widths / 2
+            x_centers = mean_array(x_edges, isLog=isLog[0]) # On prend le milieu de chaque bin
+            if useHistogram:
+                plotFunction = ax.bar
+                xToPlot, yToPlot = doNeedToTakeOutPoints(x_centers, y_list[i], separatePointsThreshold)
+                kwargsTmp["width"] = widths - np.min(widths) * (1 - binWidth)
+            else:
+                plotFunction = ax.errorbar if any(hasErrors) else ax.plot
+                xToPlot, yToPlot = doNeedToTakeOutPoints(x_centers, y_list[i], separatePointsThreshold)
+        elif useHistogram:
+            plotFunction = ax.hist
+            xToPlot, yToPlot = x_list[i], y_list[i]
+        else:
+            plotFunction = ax.errorbar if any(hasErrors) else ax.plot
+            xToPlot, yToPlot = doNeedToTakeOutPoints(x_list[i], y_list[i], separatePointsThreshold)
+
         # Add error bars if present
         for j, (key, err_list) in enumerate([('x', xerr_list), ('y', yerr_list)]):
             if hasErrors[j] and err_list[i] is not None:
                 kwargsTmp[f'{key}err'] = err_list[i]
-        
-        line.append(plotFunction(xToPlot, yToPlot, **kwargsTmp)[0])
+
+        if useHistogram and not hasExtraEdge:
+            out = plotFunction(yToPlot, bins=xToPlot, **kwargsTmp)
+            line.append(out[2][0])
+        else:
+            out = plotFunction(xToPlot, yToPlot, **kwargsTmp)
+            if isinstance(out, list):
+                line.append(out[0])
+            else:
+                line.append(out)
     
+    # Add vertical lines
+    if axvlines is not None:
+        for lineConfig in axvlines:
+            ax.axvline(**lineConfig)
+
+    if annotations is not None:
+        for annotationConfig in annotations:
+            ax.annotate(**annotationConfig)
+
+
     
     # for i in range(len(x) if isXListOfList else 1):
     #     if isXListOfList: # None si on veut graphe avec ou sans analytique
@@ -162,6 +222,9 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
     ax.tick_params(axis="y", rotation=axisTicksRotation[1])
     ax.set_xlim([limit[0][0], limit[0][1]])
     ax.set_ylim([limit[1][0], limit[1][1]])
+
+    # print(line)
+    # print(legend)
     if len(legend)!=0 :
         ax.legend(line, legend, fontsize=fontSIZE*0.75)
 
