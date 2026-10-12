@@ -1,13 +1,13 @@
 import sys
 import os
-from playsound3 import playsound
+# from playsound3 import playsound
 import threading
 import time
 import inspect
 from typing import Optional, Type, List
 
 ourPath = os.path.dirname(os.path.abspath(__file__))
-soundPath=ourPath+r"/DownloadSounds"
+#  soundPath=ourPath+r"/DownloadSounds"
 
 
 # loading bar
@@ -19,24 +19,24 @@ def loading_bar(current, total, bar_length=10):
     sys.stdout.flush()
 
 
-def notif(sound='apple', sleep=0):
-    def playsoundPersonal(sound):
-        match sound:
-            case 'apple':
-                playsound(os.path.join(soundPath, "ApplePay.mp3"))
-            case 'sus':
-                playsound(os.path.join(soundPath, "susSoundEffect.mp3"))
-            case 'error':
-                playsound(os.path.join(soundPath, "Windows_xp_Error.mp3"))
-
-    try: 
-        sound_thread = threading.Thread(target=playsoundPersonal, args=((sound,)))
-        # Start the thread. This runs the playsound function without blocking the main code.
-        sound_thread.start()
-    except Exception as e:
-        errorTypes(e, BaseException,'Unable to use notif {e}')
-    time.sleep(sleep)
-    # sounds : apple, sus, error
+# def notif(sound='apple', sleep=0):
+#     def playsoundPersonal(sound):
+#         match sound:
+#             case 'apple':
+#                 playsound(os.path.join(soundPath, "ApplePay.mp3"))
+#             case 'sus':
+#                 playsound(os.path.join(soundPath, "susSoundEffect.mp3"))
+#             case 'error':
+#                 playsound(os.path.join(soundPath, "Windows_xp_Error.mp3"))
+# 
+#     try: 
+#         sound_thread = threading.Thread(target=playsoundPersonal, args=((sound,)))
+#         # Start the thread. This runs the playsound function without blocking the main code.
+#         sound_thread.start()
+#     except Exception as e:
+#         errorTypes(e, BaseException,'Unable to use notif {e}')
+#     time.sleep(sleep)
+#     # sounds : apple, sus, error
 
 
 def printDebug(toPrint:str):
