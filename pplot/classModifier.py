@@ -1,7 +1,7 @@
 import pandas as pd  # type: ignore[misc]
 import re
 import enum
-import common as cmn
+from . import common as cmn
 
 
 
