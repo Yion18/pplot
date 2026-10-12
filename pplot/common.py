@@ -20,7 +20,7 @@ from openpyxl.cell import MergedCell
 from openpyxl import load_workbook
 from openpyxl.utils import range_boundaries
 
-import QOLManager as qolm
+from . import QOLManager as qolm
 
 # =================== TODO
 # clean code
