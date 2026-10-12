@@ -11,7 +11,7 @@ import getpass
 import pathlib
 import re
 # import playsound3 # type: ignore[misc]
-import classModifier as cM
+from . import classModifier as cM
 # import threading
 
 import xlsxwriter # type: ignore
