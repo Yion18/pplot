@@ -4,6 +4,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.pyplot import Figure
 import matplotlib
+import re
 
 try:
     matplotlib.use("qtagg")
