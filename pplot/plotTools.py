@@ -4,6 +4,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.pyplot import Figure
 import matplotlib
+import inspect
 import re
 
 try:
@@ -12,6 +13,7 @@ except ImportError:
     matplotlib.use("Agg")  # Repli automatique si Qt n'est pas disponible
 
 ourPath=os.path.dirname(os.path.abspath(__file__))
+from . import QOLManager
 
 def combineKWArgs(listOfKWArgs:list[dict]):
     combined_kwargs = {k: v for d in listOfKWArgs for k, v in d.items()}    
@@ -239,3 +241,31 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
     if not(saveName is None):saveIMG(fig, saveName, savePath)
     if showPlot: plt.show()
     return fig, ax
+    
+
+def writeDfInFile(filePathAndNameAndExt, df, append=False):
+    filePathAndNameAndExt=addFileExt(filePathAndNameAndExt, 'csv') # standard in csv
+    if (df is None):# or df.empty:
+        # printDebug(f'Info : [common] writeDfInCSVFile : could not write df in {filePathAndName}')
+        printDebug(f'programm did not write Nonetype df in {filePathAndNameAndExt}')
+        return
+    try:
+        df.to_csv(filePathAndNameAndExt, mode='a' if append else 'w', header=not append)
+    except Exception as e:
+        QOLManager.errorTypes(e, [PermissionError], f'Permission Denied : {filePathAndNameAndExt}', '[plotTemplate.py]writeDfInCSVFile', doAskContinue=[True, 'retry'])
+        return writeDfInFile(filePathAndNameAndExt, df, append=append)
+
+def addFileExt(filePathAndName:str, ext:str)->str:
+    if not(re.search(rf'\.{ext}$', filePathAndName)):
+            filePathAndName=filePathAndName+'.'+ext
+    return filePathAndName
+
+
+def printDebug(toPrint:str):
+    frame = inspect.currentframe()
+    if frame is not None:
+        caller = frame.f_back
+        if caller is not None:
+            info = inspect.getframeinfo(caller)
+            print(f'Info : [{os.path.basename(info.filename)}] {info.function} : ', toPrint)
+    return
