@@ -6,6 +6,7 @@ from matplotlib.pyplot import Figure
 import matplotlib
 import inspect
 import re
+import pandas
 
 try:
     matplotlib.use("qtagg")
@@ -102,7 +103,7 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
 
     fig, ax=plt.subplots(figsize=(6.4 * (1 if plotSize[0] is None else plotSize[0]), 4.8 * (1 if plotSize[1] is None else plotSize[1])))
     line=[]
-    isXListOfList=type(x[0]) is list or type(x[0]) is np.ndarray # Si x est un seul graphe ou plusieurs graphes -> si x[0] c'est float alors on a que un seul graphe, si c'est liste ou array, on en a plusieurs
+    isXListOfList = isinstance(x[0], (list, np.ndarray, pandas.Series, tuple)) # Si x est un seul graphe ou plusieurs graphes -> si x[0] c'est float alors on a que un seul graphe, si c'est liste ou array, on en a plusieurs
     hasErrors=[not(xerr is None), not(yerr is None)]
     
     # Check si taille x = taille xerr
