@@ -45,7 +45,7 @@ def extractKWArgs(desiredLength=0,/, **kwargs): # transforme kwargs of list into
 
 
 def saveIMG(fig:Figure, name:str, path=ourPath)->None:
-    fig.savefig(path+'/{}.jpg'.format(name))
+    fig.savefig(str(path)+'/{}.jpg'.format(name))
     return
 
 
@@ -84,7 +84,7 @@ def mean_array(array:np.array, isLog=False):
         return np.convolve(array, [0.5, 0.5], mode='valid')
 
 
-def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=None,*, xerr=None, yerr=None, legend=[], isLog:list[bool, bool]=[False, False], isHistogram=False, separatePointsThreshold=0, grids=[{'which':'major', 'axis':'both'}], limit=[[None, None],[None, None]], axisTicksRotation:list[float, float]=[0,0], fontSIZE=12, plotSize=[None, None], showPlot=True, binWidth=1, axvlines:list[dict] | None=None, annotations:list[dict] | None=None, **kwargs):
+def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=None,*, xerr=None, yerr=None, legend=[], isLog:list[bool, bool]=[False, False], isHistogram=False, separatePointsThreshold=0, fillBetweenThreshold=100, fillBetweenAlpha=0.2, grids=[{'which':'major', 'axis':'both'}], limit=[[None, None],[None, None]], axisTicksRotation:list[float, float]=[0,0], fontSIZE=12, plotSize=[None, None], showPlot=True, binWidth=1, axvlines:list[dict] | None=None, annotations:list[dict] | None=None, **kwargs):
 
     # annotate, usage:
     # annotations=[{
@@ -114,7 +114,7 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
     
     
     ##
-    # CODE BEING TESTED
+    # CODE BEING TESTED: cas avec un seul element
     ##
     x_list = x if isXListOfList else [x]
     y_list = y if isXListOfList else [y]
@@ -123,10 +123,21 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
 
     # Extract kwargs once
     kwargs_list = extractKWArgs(len(x_list), **kwargs) if isXListOfList else [kwargs]
+    # print(kwargs_list)
 
     isHistogramPerPlot = isinstance(isHistogram, (list, tuple, np.ndarray))
     if isHistogramPerPlot and len(isHistogram) != len(x_list):
         raise ValueError("plotTemplate : isHistogram must contain one boolean per plot")
+
+    def perPlotValues(value, name):
+        if isinstance(value, (list, tuple, np.ndarray)):
+            if len(value) != len(x_list):
+                raise ValueError(f"plotTemplate : {name} must contain one value per plot")
+            return list(value)
+        return [value] * len(x_list)
+
+    fillBetweenThresholds = perPlotValues(fillBetweenThreshold, 'fillBetweenThreshold')
+    fillBetweenAlphas = perPlotValues(fillBetweenAlpha, 'fillBetweenAlpha')
 
     # If x_axis is strings -> use the same categories for every plot.
     if isinstance(x_list[0][0], str):
@@ -161,12 +172,47 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
             plotFunction = ax.errorbar if any(hasErrors) else ax.plot
             xToPlot, yToPlot = doNeedToTakeOutPoints(x_list[i], y_list[i], separatePointsThreshold)
 
+        # Si errorbar a trop de points, on fait un fill between
+        useFillBetween = (
+            not useHistogram
+            and fillBetweenThresholds[i] is not None
+            and len(yToPlot) >= fillBetweenThresholds[i]
+            and yerr_list is not None
+            and yerr_list[i] is not None
+            and (xerr_list is None or xerr_list[i] is None)
+        )
+        if useFillBetween:
+            plotFunction = ax.fill_between
+
         # Add error bars if present
         for j, (key, err_list) in enumerate([('x', xerr_list), ('y', yerr_list)]):
             if hasErrors[j] and err_list[i] is not None:
                 kwargsTmp[f'{key}err'] = err_list[i]
 
-        if useHistogram and not hasExtraEdge:
+        if useFillBetween:
+            y_error = np.asarray(yerr_list[i])
+            if y_error.ndim == 2 and y_error.shape[0] == 2:
+                y_lower = yToPlot - y_error[0]
+                y_upper = yToPlot + y_error[1]
+            else:
+                y_lower = yToPlot - y_error
+                y_upper = yToPlot + y_error
+            line_kwargs = kwargsTmp.copy()
+            line_kwargs.pop('yerr', None)
+            line_kwargs.pop('xerr', None)
+            fill_kwargs = {'alpha': fillBetweenAlphas[i]}
+            error_color = line_kwargs.pop('ecolor', None)
+            line_format = line_kwargs.pop('fmt', None)
+            for key in ('elinewidth', 'capsize', 'capthick', 'errorevery', 'barsabove', 'lolims', 'uplims', 'xlolims', 'xuplims'):
+                line_kwargs.pop(key, None)
+            color = line_kwargs.get('color', line_kwargs.get('c', error_color))
+            if color is not None:
+                fill_kwargs['color'] = color
+            ax.fill_between(xToPlot, y_lower, y_upper, **fill_kwargs)
+            plot_args = (xToPlot, yToPlot) if line_format is None else (xToPlot, yToPlot, line_format)
+            out = ax.plot(*plot_args, **line_kwargs)
+            line.append(out[0])
+        elif useHistogram and not hasExtraEdge:
             out = plotFunction(yToPlot, bins=xToPlot, **kwargsTmp)
             line.append(out[2][0])
         else:
