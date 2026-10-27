@@ -44,8 +44,8 @@ def extractKWArgs(desiredLength=0,/, **kwargs): # transforme kwargs of list into
 
 
 
-def saveIMG(fig:Figure, name:str, path=ourPath)->None:
-    fig.savefig(str(path)+'/{}.jpg'.format(name))
+def saveIMG(fig:Figure, name:str, formatt:str="jpg", path=ourPath)->None:
+    fig.savefig(str(path)+'/{}.{}'.format(name, formatt))
     return
 
 
@@ -234,6 +234,7 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
         for lineConfig in axvlines:
             ax.axvline(**lineConfig)
 
+    # TODO: améliorer fillbetween pour qu'on lui donne juste xmin et x max et que automatiquement il fill dedans
     if axfillbetween is not None:
         for fillConfig in axfillbetween:
             ax.fill_between(**fillConfig)
@@ -296,7 +297,15 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
         ax.grid(**config)
     fig.tight_layout()
 
-    if not(saveName is None):saveIMG(fig, saveName, savePath)
+    if not(saveName is None):
+        matchh = re.search(r"(.+)\.(jpg|eps|svg|png)", saveName)
+        if matchh:
+            saveNamee=matchh.group(1)
+            formatt=matchh.group(2)
+        else:
+            saveNamee=saveName
+            formatt="jpg"
+        saveIMG(fig, saveNamee, formatt, savePath)
     if showPlot: plt.show()
     return fig, ax
     
