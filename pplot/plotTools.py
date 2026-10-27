@@ -32,7 +32,7 @@ def extractKWArgs(desiredLength=0,/, **kwargs): # transforme kwargs of list into
             if desiredLength<len(value):
                 value=value[:desiredLength]
             elif desiredLength>len(value):
-                raise IndexError('Wrong length for KWargs, pls keep same length or python goes boom boom')
+                raise IndexError(f'Wrong length for KWargs, pls keep same length or python goes boom boom: {{{key}: {value}}}')
             for i in range(0, desiredLength):
                 itHasHappen=True
                 (listOfKWArgsIfIsList[i]).append({key: value[i]})
@@ -84,7 +84,7 @@ def mean_array(array:np.array, isLog=False):
         return np.convolve(array, [0.5, 0.5], mode='valid')
 
 
-def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=None,*, xerr=None, yerr=None, legend=[], isLog:list[bool, bool]=[False, False], isHistogram=False, separatePointsThreshold=0, fillBetweenThreshold=100, fillBetweenAlpha=0.2, grids=[{'which':'major', 'axis':'both'}], limit=[[None, None],[None, None]], axisTicksRotation:list[float, float]=[0,0], fontSIZE=12, plotSize=[None, None], showPlot=True, binWidth=1, axvlines:list[dict] | None=None, annotations:list[dict] | None=None, **kwargs):
+def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=None,*, xerr=None, yerr=None, legend=[], isLog:list[bool, bool]=[False, False], isHistogram=False, separatePointsThreshold=0, fillBetweenThreshold=100, fillBetweenAlpha=0.2, grids=[{'which':'major', 'axis':'both'}], limit=[[None, None],[None, None]], axisTicksRotation:list[float, float]=[0,0], fontSIZE=12, plotSize=[None, None], showPlot=True, binWidth=1, axvlines:list[dict] | None=None, axfillbetween:list[dict] | None=None, annotations:list[dict] | None=None, **kwargs):
 
     # annotate, usage:
     # annotations=[{
@@ -93,6 +93,13 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
     #     "xytext": (20, 30),
     #     "textcoords": "offset points",
     #     "arrowprops": {"arrowstyle": "->", "color": "black"},
+    # }]
+
+    # axfillbetween=[{
+    #     "x": x_array,
+    #     "y1": array, # of max
+    #     "y2": 0 ou array, # of min
+    #     "alphy": 0.5,
     # }]
 
     x=list(filter(lambda e: e is not None, x))
@@ -226,6 +233,10 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
     if axvlines is not None:
         for lineConfig in axvlines:
             ax.axvline(**lineConfig)
+
+    if axfillbetween is not None:
+        for fillConfig in axfillbetween:
+            ax.fill_between(**fillConfig)
 
     if annotations is not None:
         for annotationConfig in annotations:
