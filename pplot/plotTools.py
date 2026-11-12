@@ -35,7 +35,8 @@ def extractKWArgs(desiredLength=0,/, **kwargs): # transforme kwargs of list into
                 raise IndexError(f'Wrong length for KWargs, pls keep same length or python goes boom boom: {{{key}: {value}}}')
             for i in range(0, desiredLength):
                 itHasHappen=True
-                (listOfKWArgsIfIsList[i]).append({key: value[i]})
+                if value[i] is not None:
+                    (listOfKWArgsIfIsList[i]).append({key: value[i]})
         else:
             listOfKWArgs.append({key: value})
     return [[combineKWArgs(listOfKWArgs+([] if not(itHasHappen) else listOfKWArgsIfIsList[i]))] for i in range(desiredLength)]
@@ -84,7 +85,14 @@ def mean_array(array:np.array, isLog=False):
         return np.convolve(array, [0.5, 0.5], mode='valid')
 
 
-def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=None,*, xerr=None, yerr=None, legend=[], isLog:list[bool, bool]=[False, False], isHistogram=False, separatePointsThreshold=0, fillBetweenThreshold=100, fillBetweenAlpha=0.2, grids=[{'which':'major', 'axis':'both'}], limit=[[None, None],[None, None]], axisTicksRotation:list[float, float]=[0,0], fontSIZE=12, plotSize=[None, None], showPlot=True, binWidth=1, axvlines:list[dict] | None=None, axfillbetween:list[dict] | None=None, annotations:list[dict] | None=None, **kwargs):
+
+def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=None,*, xerr=None, yerr=None, legend=[], isLog:list[bool, bool]=[False, False, False], isHistogram=False, separatePointsThreshold=0, fillBetweenThreshold=100, fillBetweenAlpha=0.2, grids=[{'which':'major', 'axis':'both'}], limit=[[None, None],[None, None]], axisTicksRotation:list[float, float]=[0,0], fontSIZE=12, plotSize=[None, None], showPlot=True, binWidth=1, axvlines:list[dict] | None=None, axhlines:list[dict] | None=None, axfillbetween:list[dict] | None=None, annotations:list[dict] | None=None, **kwargs):
+
+    # if x==2Dmap and (y==None or y==list)
+    # then we do a 2D graph
+    # legend[0] = legende de la barre sur le côté
+
+    LIST_TYPES = (list, np.ndarray, pandas.Series, tuple)
 
     # annotate, usage:
     # annotations=[{
@@ -102,15 +110,99 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
     #     "alphy": 0.5,
     # }]
 
-    x=list(filter(lambda e: e is not None, x))
-    y=list(filter(lambda e: e is not None, y))
-    legend=list(filter(lambda e: e is not None, legend))
+    # axvlines_config = [
+    #     {
+    #         "x": ...,
+    #         "ymin": 0,
+    #         "ymax": 1,
+    #         "color": "red",
+    #         "linestyle": "--"
+    #     }]
 
+    # axhlines_config = [
+    #       {
+    #           "y": ...,
+    #           "xmin": 0,
+    #           "xmax": 1,
+    #           "color": "red",
+    #           "linestyle": "--"
+    #       }]
 
+    # Distinguish a 2D grid (two coordinate axes plus a value matrix) from
+    # multiple curves (one x/y vector pair per curve).
+    y = list(y) if isinstance(y, LIST_TYPES) else y
+
+    def get_grid_axes(x_values):
+        if not isinstance(x_values, LIST_TYPES):
+            return None
+
+        if len(x_values) == 2:
+            try:
+                axes = tuple(np.asarray(axis) for axis in x_values)
+            except ValueError:
+                axes = ()
+            if len(axes) == 2 and all(axis.ndim == 1 for axis in axes):
+                return axes
+
+        try:
+            coordinates = np.asarray(x_values)
+        except ValueError:
+            return None
+        if coordinates.ndim == 2 and coordinates.shape[0] == 2:
+            return coordinates[0], coordinates[1]
+        if coordinates.ndim == 2 and coordinates.shape[1] == 2:
+            return coordinates[:, 0], coordinates[:, 1]
+        return None
+
+    def get_matrix_shape(values):
+        if isinstance(values, np.ndarray):
+            return values.shape if values.ndim == 2 else None
+        if (
+            isinstance(values, LIST_TYPES)
+            and len(values) > 0
+            and all(isinstance(row, LIST_TYPES) for row in values)
+        ):
+            row_lengths = {len(row) for row in values}
+            if len(row_lengths) == 1:
+                return len(values), row_lengths.pop()
+        return None
+
+    def is_grid_map(x_values, y_values):
+        axes = get_grid_axes(x_values)
+        value_shape = get_matrix_shape(y_values)
+        if axes is None or value_shape is None:
+            return False
+
+        x_size, y_size = (len(axis) for axis in axes)
+        valid_shapes = {
+            (y_size, x_size),
+            (y_size - 1, x_size - 1),
+        }
+        return value_shape in valid_shapes or value_shape[::-1] in valid_shapes
+
+    isSingleGridMap = is_grid_map(x, y)
+    # Keep None entries in multi-series input so x/y/legend indices stay aligned.
+    isYListOfList = (
+        not isSingleGridMap
+        and (y is not None)
+        and any(isinstance(value, LIST_TYPES) for value in y if value is not None)
+    )
+    # print(y)
+    # print(any(isinstance(value, LIST_TYPES) for value in y if value is not None))
+    if isYListOfList:
+        x = list(x)
+    else:
+        x = list(filter(lambda e: e is not None, x))
+        y = list(filter(lambda e: e is not None, y)) if y is not None else None
+    legend = list(legend) if isinstance(legend, LIST_TYPES) else [legend]
 
     fig, ax=plt.subplots(figsize=(6.4 * (1 if plotSize[0] is None else plotSize[0]), 4.8 * (1 if plotSize[1] is None else plotSize[1])))
     line=[]
-    isXListOfList = isinstance(x[0], (list, np.ndarray, pandas.Series, tuple)) # Si x est un seul graphe ou plusieurs graphes -> si x[0] c'est float alors on a que un seul graphe, si c'est liste ou array, on en a plusieurs
+
+    # Check si c'est un ou plusieurs graphes
+    '''
+    on check y car dans le cas 2D on a x= (..., ...) et y=...
+    '''
     hasErrors=[not(xerr is None), not(yerr is None)]
     
     # Check si taille x = taille xerr
@@ -123,44 +215,98 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
     ##
     # CODE BEING TESTED: cas avec un seul element
     ##
-    x_list = x if isXListOfList else [x]
-    y_list = y if isXListOfList else [y]
-    xerr_list = xerr if isXListOfList else [xerr]
-    yerr_list = yerr if isXListOfList else [yerr]
+    x_list = x if isYListOfList else [x]
+    y_list = y if isYListOfList else [y]
+    xerr_list = xerr if isYListOfList else [xerr]
+    yerr_list = yerr if isYListOfList else [yerr]
+
+    if isYListOfList and len(x_list) != len(y_list):
+        raise ValueError("plotTemplate : x and y must contain one entry per plot")
+
+    gridMaps = [is_grid_map(x_values, y_values) for x_values, y_values in zip(x_list, y_list)]
+
+    if sum(gridMaps)>=2:
+        raise TypeError("plotTemplate : it looks like you are trying to plot multiple 2Dmaps on the same plot, cmon man, what are you doing ???")
+
+    # Si on a une gridMaps dans les x values, alors les kwargs sont spécifique à chaque "plot.line"
+    if any(gridMaps) and len(gridMaps)!=1 and not all(isinstance(val, list) for val in kwargs.values()):
+        raise KeyError("plotTemplate : it looks like you are trying to plot a 2Dmap with other lines types, please care that the kwargs are all designed as list with None values for each plot that does not have it in its function definition.")
 
     # Extract kwargs once
-    kwargs_list = extractKWArgs(len(x_list), **kwargs) if isXListOfList else [kwargs]
-    # print(kwargs_list)
+    kwargs_list = extractKWArgs(len(y_list), **kwargs) if isYListOfList else [kwargs]
 
-    isHistogramPerPlot = isinstance(isHistogram, (list, tuple, np.ndarray))
+
+    # See if isHistogram is list of bool
+    isHistogramPerPlot = isinstance(isHistogram, LIST_TYPES)
     if isHistogramPerPlot and len(isHistogram) != len(x_list):
         raise ValueError("plotTemplate : isHistogram must contain one boolean per plot")
 
+    # See if other lists are the same length as the number of plots
     def perPlotValues(value, name):
-        if isinstance(value, (list, tuple, np.ndarray)):
+        if isinstance(value, LIST_TYPES):
             if len(value) != len(x_list):
                 raise ValueError(f"plotTemplate : {name} must contain one value per plot")
             return list(value)
         return [value] * len(x_list)
-
     fillBetweenThresholds = perPlotValues(fillBetweenThreshold, 'fillBetweenThreshold')
     fillBetweenAlphas = perPlotValues(fillBetweenAlpha, 'fillBetweenAlpha')
 
     # If x_axis is strings -> use the same categories for every plot.
-    if isinstance(x_list[0][0], str):
-        if not all(lst == x_list[0] for lst in x_list):
+    first_x = next((values for values in x_list if values is not None), None)
+    if first_x is not None and len(first_x) > 0 and isinstance(first_x[0], str):
+        if not all(lst == first_x for lst in x_list):
             raise KeyError("plotTemplate : x lists must be the same if used with str")
-        plt.xticks(ticks=range(len(x_list[0])), labels=x_list[0])
+        plt.xticks(ticks=range(len(first_x)), labels=first_x)
 
-    for i in range(len(x_list)):
+    # We plot per graph
+    def is_it_square(matrix):
+        if matrix is None or not isinstance(matrix, LIST_TYPES):
+            return False
+        return all(isinstance(row, LIST_TYPES) and len(row) == len(matrix)for row in matrix)
+
+        # try:
+        #     if np.size(matrix) == 0:
+        #         return False
+        # except Exception:
+        #     if len(matrix) == 0:
+        #         return False
+
+        # # 3. Si c'est un tableau NumPy 2D
+        # if isinstance(matrix, np.ndarray):
+        #     if matrix.ndim != 2:
+        #         return False
+        #     return matrix.shape[0] == matrix.shape[1]
+
+        # # 4. Si c'est une liste de listes / tuple
+        # n_rows = len(matrix)
+        # return all(
+        #     isinstance(row, (list, tuple, np.ndarray)) and len(row) == n_rows 
+        #     for row in matrix
+        # )
+
+    
+    line_plot_indices = []
+    for i in range(len(y_list)):
         # Get kwargs for this line
-        kwargsTmp = kwargs_list[i][0] if isXListOfList else kwargs.copy()
+        kwargsTmp = kwargs_list[i][0] if isYListOfList else kwargs.copy()
 
-        hasExtraEdge = len(x_list[i]) == len(y_list[i]) + 1
+        is2Dmap = gridMaps[i] or (
+            y_list[i] is None and is_it_square(x_list[i])
+        )
+        hasExtraEdge = (
+            not is2Dmap
+            and y_list[i] is not None
+            and len(x_list[i]) == len(y_list[i]) + 1
+        )
         histogramRequested = isHistogram[i] if isHistogramPerPlot else isHistogram
         useHistogram = hasExtraEdge if not isHistogramPerPlot and not histogramRequested else bool(histogramRequested)
 
-        if hasExtraEdge:
+
+        if is2Dmap:
+            plotFunction = ax.pcolormesh if y_list[i] is not None else ax.imshow
+            xToPlot = x_list[i]
+            yToPlot = y_list[i]
+        elif hasExtraEdge:
             x_edges = np.asarray(x_list[i])
             widths = np.diff(x_edges)
             # x_centers = x_edges[:-1] + widths / 2
@@ -182,6 +328,7 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
         # Si errorbar a trop de points, on fait un fill between
         useFillBetween = (
             not useHistogram
+            and not is2Dmap
             and fillBetweenThresholds[i] is not None
             and len(yToPlot) >= fillBetweenThresholds[i]
             and yerr_list is not None
@@ -191,9 +338,11 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
         if useFillBetween:
             plotFunction = ax.fill_between
 
+        line_count = len(line)
+
         # Add error bars if present
         for j, (key, err_list) in enumerate([('x', xerr_list), ('y', yerr_list)]):
-            if hasErrors[j] and err_list[i] is not None:
+            if not is2Dmap and hasErrors[j] and err_list[i] is not None:
                 kwargsTmp[f'{key}err'] = err_list[i]
 
         if useFillBetween:
@@ -219,20 +368,50 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
             plot_args = (xToPlot, yToPlot) if line_format is None else (xToPlot, yToPlot, line_format)
             out = ax.plot(*plot_args, **line_kwargs)
             line.append(out[0])
-        elif useHistogram and not hasExtraEdge:
+        elif useHistogram and not hasExtraEdge and not is2Dmap:
             out = plotFunction(yToPlot, bins=xToPlot, **kwargsTmp)
             line.append(out[2][0])
+        elif is2Dmap:
+            if y_list[i] is not None:
+                values = np.asarray(y_list[i])
+                x_axis, y_axis = get_grid_axes(x_list[i])
+                direct_shapes = {
+                    (len(y_axis), len(x_axis)),
+                    (len(y_axis) - 1, len(x_axis) - 1),
+                }
+                if values.shape not in direct_shapes:
+                    values = values.T
+                # axe z en log
+                if len(isLog)==3 and isLog[2]:
+                    norm=matplotlib.colors.LogNorm(vmin=values.min() if not np.isclose(values.min(), 0.0) else values.max() * 1e-6, vmax=values.max())
+                else:
+                    norm=None
+                out = plotFunction(x_axis, y_axis, values, norm=norm, **kwargsTmp)
+            else:
+                out = plotFunction(xToPlot, **kwargsTmp)
+            map_label = legend[i] if i < len(legend) and legend[i] is not None else ''
+            cbar=ax.figure.colorbar(out, ax=ax, label=map_label)
+            cbar.set_label(map_label, fontsize=fontSIZE)
+            cbar.ax.tick_params(labelsize=fontSIZE)
         else:
             out = plotFunction(xToPlot, yToPlot, **kwargsTmp)
             if isinstance(out, list):
                 line.append(out[0])
             else:
                 line.append(out)
+        if len(line) > line_count:
+            line_plot_indices.append(i)
+    
+        print(f"[plotTemplate] plotFunction: {plotFunction.__name__}")
     
     # Add vertical lines
     if axvlines is not None:
         for lineConfig in axvlines:
             ax.axvline(**lineConfig)
+
+    if axhlines is not None:
+        for lineConfig in axhlines:
+            ax.axhline(**lineConfig)
 
     # TODO: améliorer fillbetween pour qu'on lui donne juste xmin et x max et que automatiquement il fill dedans
     if axfillbetween is not None:
@@ -275,6 +454,7 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
 
     if isLog[0]:ax.set_xscale('log')
     if isLog[1]:ax.set_yscale('log')
+    # if isLog[3]:norm=LogNorm(vmin=sig.max() * 1e-6, vmax=sig.max())
 
     ax.set_xlabel(labelx, fontsize=fontSIZE)
     ax.set_ylabel(labely, fontsize=fontSIZE)
@@ -287,8 +467,16 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
 
     # print(line)
     # print(legend)
-    if len(legend)!=0 :
-        ax.legend(line, legend, fontsize=fontSIZE*0.75)
+    line_labels = [
+        legend[i] for i in line_plot_indices
+        if i < len(legend) and legend[i] is not None
+    ]
+    if line and line_labels:
+        line_handles = [
+            handle for handle, i in zip(line, line_plot_indices)
+            if i < len(legend) and legend[i] is not None
+        ]
+        ax.legend(line_handles, line_labels, fontsize=fontSIZE*0.75)
 
     ax.tick_params(axis='x', labelsize=fontSIZE)
     ax.tick_params(axis='y', labelsize=fontSIZE)
