@@ -86,7 +86,22 @@ def mean_array(array:np.array, isLog=False):
 
 
 
-def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=None,*, xerr=None, yerr=None, legend=[], isLog:list[bool, bool]=[False, False, False], isHistogram=False, separatePointsThreshold=0, fillBetweenThreshold=100, fillBetweenAlpha=0.2, grids=[{'which':'major', 'axis':'both'}], limit=[[None, None],[None, None]], axisTicksRotation:list[float, float]=[0,0], fontSIZE=12, plotSize=[None, None], showPlot=True, binWidth=1, axvlines:list[dict] | None=None, axhlines:list[dict] | None=None, axfillbetween:list[dict] | None=None, annotations:list[dict] | None=None, **kwargs):
+def plotTemplate(x, y,
+                /,
+                labelx='x', labely='y',
+                savePath=ourPath, saveName=None,
+                *,
+                xerr=None, yerr=None,
+                legend=[],
+                isLog:list[bool, bool]=[False, False, False],
+                isHistogram=False,
+                separatePointsThreshold=0, fillBetweenThreshold=100, fillBetweenAlpha=0.2, binWidth=1, grids=[{'which':'major', 'axis':'both'}], limit=[[None, None],[None, None]], axisTicksRotation:list[float, float]=[0,0],
+                fontSize=12,
+                plotSize=[None, None], showPlot=True,
+                axvlines:list[dict] | None=None, axhlines:list[dict] | None=None,
+                axfillbetween:list[dict] | None=None, annotations:list[dict] | None=None,
+                title = None,
+                **kwargs):
 
     # if x==2Dmap and (y==None or y==list)
     # then we do a 2D graph
@@ -101,6 +116,8 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
     #     "xytext": (20, 30),
     #     "textcoords": "offset points",
     #     "arrowprops": {"arrowstyle": "->", "color": "black"},
+    #     "color":"red",
+    #     "fontsize": 16
     # }]
 
     # axfillbetween=[{
@@ -391,8 +408,8 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
                 out = plotFunction(xToPlot, **kwargsTmp)
             map_label = legend[i] if i < len(legend) and legend[i] is not None else ''
             cbar=ax.figure.colorbar(out, ax=ax, label=map_label)
-            cbar.set_label(map_label, fontsize=fontSIZE)
-            cbar.ax.tick_params(labelsize=fontSIZE)
+            cbar.set_label(map_label, fontsize=fontSize)
+            cbar.ax.tick_params(labelsize=fontSize)
         else:
             out = plotFunction(xToPlot, yToPlot, **kwargsTmp)
             if isinstance(out, list):
@@ -422,6 +439,8 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
         for annotationConfig in annotations:
             ax.annotate(**annotationConfig)
 
+    if title is not None:
+        ax.set_title(title)
 
     
     # for i in range(len(x) if isXListOfList else 1):
@@ -456,8 +475,8 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
     if isLog[1]:ax.set_yscale('log')
     # if isLog[3]:norm=LogNorm(vmin=sig.max() * 1e-6, vmax=sig.max())
 
-    ax.set_xlabel(labelx, fontsize=fontSIZE)
-    ax.set_ylabel(labely, fontsize=fontSIZE)
+    ax.set_xlabel(labelx, fontsize=fontSize)
+    ax.set_ylabel(labely, fontsize=fontSize)
     # ax.set_xticklabels(ax.get_xticklabels(), rotation=axisTicksRotation[0])
     # ax.set_yticklabels(ax.get_yticklabels(), rotation=axisTicksRotation[1])
     ax.tick_params(axis="x", rotation=axisTicksRotation[0])
@@ -476,10 +495,10 @@ def plotTemplate(x, y, /, labelx='x', labely='y', savePath=ourPath, saveName=Non
             handle for handle, i in zip(line, line_plot_indices)
             if i < len(legend) and legend[i] is not None
         ]
-        ax.legend(line_handles, line_labels, fontsize=fontSIZE*0.75)
+        ax.legend(line_handles, line_labels, fontsize=fontSize*0.75)
 
-    ax.tick_params(axis='x', labelsize=fontSIZE)
-    ax.tick_params(axis='y', labelsize=fontSIZE)
+    ax.tick_params(axis='x', labelsize=fontSize)
+    ax.tick_params(axis='y', labelsize=fontSize)
 
     for config in grids:
         ax.grid(**config)
