@@ -7,11 +7,17 @@ import matplotlib
 import inspect
 import re
 import pandas
+from pathlib import Path
+import sys
 
 try:
     matplotlib.use("qtagg")
 except ImportError:
     matplotlib.use("Agg")  # Repli automatique si Qt n'est pas disponible
+
+
+mainPathName = Path(sys.modules["__main__"].__file__).resolve()
+callerPath = mainPathName.parent
 
 ourPath=os.path.dirname(os.path.abspath(__file__))
 from . import QOLManager
@@ -89,25 +95,30 @@ def mean_array(array:np.array, isLog=False):
 def plotTemplate(x, y,
                 /,
                 labelx='x', labely='y',
-                savePath=ourPath, saveName=None,
+                savePath=callerPath, saveName=None,
                 *,
                 xerr=None, yerr=None,
                 legend=[],
                 isLog:list[bool, bool]=[False, False, False],
-                isHistogram=False,
+                isHistogram=(False, False),
+                isContour = False,
                 separatePointsThreshold=0, fillBetweenThreshold=100, fillBetweenAlpha=0.2, binWidth=1, grids=[{'which':'major', 'axis':'both'}], limit=[[None, None],[None, None]], axisTicksRotation:list[float, float]=[0,0],
                 fontSize=12,
                 plotSize=[None, None], showPlot=True,
                 axvlines:list[dict] | None=None, axhlines:list[dict] | None=None,
                 axfillbetween:list[dict] | None=None, annotations:list[dict] | None=None,
                 title = None,
+                # forceMultiplePlotsForUnlikelySituation = False, # si on a plusieurs x et y qui font la même taille, éviter de faire plot2D au lieux de plusieurs plot normaux
                 **kwargs):
+
+    # isHistogram:
+    # 1: Utiliser histogram ou plot normal
+    # 2: Utiliser bar (True, vrai histograme) ou stairs (False,)
 
     # if x==2Dmap and (y==None or y==list)
     # then we do a 2D graph
     # legend[0] = legende de la barre sur le côté
-
-    LIST_TYPES = (list, np.ndarray, pandas.Series, tuple)
+    # si legend[i] est None: pas de barre, si legend[i] est "" on dessine bar sans nom
 
     # annotate, usage:
     # annotations=[{
@@ -145,57 +156,77 @@ def plotTemplate(x, y,
     #           "linestyle": "--"
     #       }]
 
+
+    LIST_TYPES = (list, np.ndarray, pandas.Series, tuple)
+
+
     # Distinguish a 2D grid (two coordinate axes plus a value matrix) from
     # multiple curves (one x/y vector pair per curve).
     y = list(y) if isinstance(y, LIST_TYPES) else y
 
-    def get_grid_axes(x_values):
-        if not isinstance(x_values, LIST_TYPES):
-            return None
 
-        if len(x_values) == 2:
-            try:
-                axes = tuple(np.asarray(axis) for axis in x_values)
-            except ValueError:
-                axes = ()
-            if len(axes) == 2 and all(axis.ndim == 1 for axis in axes):
-                return axes
-
+    def to_grid_map(x, y=None):
+        """Retourne (xs, ys, Z), ou None si ce n'est pas une grille.
+        - xs, ys : coordonnées 2D, même shape que Z (ou (ny+1, nx+1) pour des bins), ou None
+        - Z : map 2D (ny, nx) (si pas de coordonnées, y devient Z)"""
         try:
-            coordinates = np.asarray(x_values)
-        except ValueError:
-            return None
-        if coordinates.ndim == 2 and coordinates.shape[0] == 2:
-            return coordinates[0], coordinates[1]
-        if coordinates.ndim == 2 and coordinates.shape[1] == 2:
-            return coordinates[:, 0], coordinates[:, 1]
+            if y is None:
+                Z = np.asarray(x)
+                return (None, None, Z) if Z.ndim == 2 else None
+
+            Z = np.asarray(y)
+
+            # Cas 1 : x = (xs, ys), deux listes 1D de longueurs nx et ny, y éventuellement aplati
+            if len(x) == 2 and np.ndim(x[0]) == 1 and np.ndim(x[1]) == 1:
+                xs, ys = np.asarray(x[0]), np.asarray(x[1])
+                nx, ny = len(xs), len(ys)
+                if Z.size == nx * ny:                    # centres
+                    Z = Z.reshape(ny, nx)
+                elif Z.size == (nx - 1) * (ny - 1):      # bins (+1)
+                    Z = Z.reshape(ny - 1, nx - 1)
+                else:
+                    return None
+                xx, yy = np.meshgrid(xs, ys)             # indexing="xy" -> shape (ny, nx)
+                return xx, yy, Z
+
+            # Cas 2 : x = (xx, yy) du meshgrid, ou x = tableau 2D
+            x = np.asarray(x)
+            if x.ndim == 3 and x.shape[0] == 2:
+                xx, yy = x[0], x[1]
+                n, m = xx.shape
+                if Z.ndim == 2 and Z.shape in {(n, m), (n-1, m-1), (n-1, m), (n, m-1)}:
+                    return xx, yy, Z
+            # elif x.ndim == 2 and Z.ndim == 2 and Z.shape in {x.shape, (x.shape[0]-1, x.shape[1]-1)}:
+            else:
+                return None                     # x 2D sans coordonnées exploitables
+        except (ValueError, TypeError):
+            pass
         return None
 
-    def get_matrix_shape(values):
-        if isinstance(values, np.ndarray):
-            return values.shape if values.ndim == 2 else None
-        if (
-            isinstance(values, LIST_TYPES)
-            and len(values) > 0
-            and all(isinstance(row, LIST_TYPES) for row in values)
-        ):
-            row_lengths = {len(row) for row in values}
-            if len(row_lengths) == 1:
-                return len(values), row_lengths.pop()
-        return None
+    def is_grid_map(x, y=None):
+        return to_grid_map(x, y) is not None
 
-    def is_grid_map(x_values, y_values):
-        axes = get_grid_axes(x_values)
-        value_shape = get_matrix_shape(y_values)
-        if axes is None or value_shape is None:
-            return False
-
-        x_size, y_size = (len(axis) for axis in axes)
-        valid_shapes = {
-            (y_size, x_size),
-            (y_size - 1, x_size - 1),
-        }
-        return value_shape in valid_shapes or value_shape[::-1] in valid_shapes
+    # test_1x = np.array([[1,2],[1,2]])
+    # test_1y = np.array([[0,0],[1,1]])
+    # print(is_grid_map(test_1x, test_1y))
+    # test_2x = np.array([[1,2],[2,3]])
+    # test_2y = None
+    # print(is_grid_map(test_2x, test_2y))
+    # test_3x = np.array([[1,2,3],[4,5,6],[1,2,3]])
+    # test_3y = np.array([[1,2],[3,4]])
+    # print(is_grid_map(test_3x, test_3y))
+    # test_4x = np.array([[1,2],[4,5],[2,3]])
+    # test_4y = np.array([[1,2],[3,4]])
+    # print(is_grid_map(test_4x, test_4y))
+    # test_5x = [[1,2],[1]]
+    # test_5y = [[1,2],[3]]
+    # print(is_grid_map(test_5x, test_5y))
+    # test_6x = np.array([1,2])
+    # test_6y = np.array([1,2])
+    # print(is_grid_map(test_6x, test_6y))
+    # test_7x = np.array([[1,2,3,4,5], [1,2,3,4,5]])
+    # test_7y = np.array([1,2,3,4,5]*5)
+    # print(is_grid_map(test_7x, test_7y))
 
     isSingleGridMap = is_grid_map(x, y)
     # Keep None entries in multi-series input so x/y/legend indices stay aligned.
@@ -204,13 +235,26 @@ def plotTemplate(x, y,
         and (y is not None)
         and any(isinstance(value, LIST_TYPES) for value in y if value is not None)
     )
-    # print(y)
-    # print(any(isinstance(value, LIST_TYPES) for value in y if value is not None))
-    if isYListOfList:
+
+
+    # Nettoyage:
+    # Si plusieurs graphes: on retire ceux qui ont une entrée x None et le y correspondant
+    # Pour le reste, on transforme les entrées en liste
+    if is_grid_map(x, y):                 # un seul graphe 2D : pas touche
+        pass
+    elif isYListOfList:                   # Si list of list, on retire les graphes en None
+        if y is None:
+            x = [xi for xi in x if xi is not None]
+        else:
+            pairs = [(xi, yi) for xi, yi in zip(x, y) if xi is not None]
+            x = [xi for xi, _ in pairs]
+            y = [yi for _, yi in pairs]
+    else:                                 # on transform x en liste (si c'est un pd.Series par exemple)
         x = list(x)
-    else:
-        x = list(filter(lambda e: e is not None, x))
-        y = list(filter(lambda e: e is not None, y)) if y is not None else None
+        if y is not None:
+            y = list(y)
+
+
     legend = list(legend) if isinstance(legend, LIST_TYPES) else [legend]
 
     fig, ax=plt.subplots(figsize=(6.4 * (1 if plotSize[0] is None else plotSize[0]), 4.8 * (1 if plotSize[1] is None else plotSize[1])))
@@ -226,9 +270,7 @@ def plotTemplate(x, y,
     for i, axxis in enumerate([{'x':[x, xerr]}, {'y':[y,yerr]}]):
         key, value = list(axxis.keys())[0], list(axxis.values())[0]
         if hasErrors[i] and len(value[0])!=len(value[1]): raise IndexError(f"plotTemplate : len({key}) must equal len({key}err) # add None if needed")
-    
-    
-    
+
     ##
     # CODE BEING TESTED: cas avec un seul element
     ##
@@ -243,7 +285,8 @@ def plotTemplate(x, y,
     gridMaps = [is_grid_map(x_values, y_values) for x_values, y_values in zip(x_list, y_list)]
 
     if sum(gridMaps)>=2:
-        raise TypeError("plotTemplate : it looks like you are trying to plot multiple 2Dmaps on the same plot, cmon man, what are you doing ???")
+        # raise TypeError("[plotTemplate] : it looks like you are trying to plot multiple 2Dmaps on the same plot, cmon man, what are you doing ???")
+        print("[plotTemplate] : it looks like you are trying to plot multiple 2Dmaps on the same plot, please be carefull on those dangerous lands")
 
     # Si on a une gridMaps dans les x values, alors les kwargs sont spécifique à chaque "plot.line"
     if any(gridMaps) and len(gridMaps)!=1 and not all(isinstance(val, list) for val in kwargs.values()):
@@ -252,16 +295,19 @@ def plotTemplate(x, y,
     # Extract kwargs once
     kwargs_list = extractKWArgs(len(y_list), **kwargs) if isYListOfList else [kwargs]
 
-
-    # See if isHistogram is list of bool
-    isHistogramPerPlot = isinstance(isHistogram, LIST_TYPES)
-    if isHistogramPerPlot and len(isHistogram) != len(x_list):
+    # See if isHistogram is list of (bool, bool)
+    isHistogramPerPlot = isinstance(isHistogram[0], LIST_TYPES)
+    if isHistogramPerPlot and len(isHistogram) < len(x_list):
         raise ValueError("plotTemplate : isHistogram must contain one boolean per plot")
+    # See if isContour is list of (bool, bool)
+    isContourPerPlot = isinstance(isContour, LIST_TYPES)
+    if isContourPerPlot and len(isContour) < len(x_list):
+        raise ValueError("plotTemplate : isContour must contain one boolean per plot")
 
     # See if other lists are the same length as the number of plots
     def perPlotValues(value, name):
         if isinstance(value, LIST_TYPES):
-            if len(value) != len(x_list):
+            if len(value) < len(x_list):
                 raise ValueError(f"plotTemplate : {name} must contain one value per plot")
             return list(value)
         return [value] * len(x_list)
@@ -281,26 +327,6 @@ def plotTemplate(x, y,
             return False
         return all(isinstance(row, LIST_TYPES) and len(row) == len(matrix)for row in matrix)
 
-        # try:
-        #     if np.size(matrix) == 0:
-        #         return False
-        # except Exception:
-        #     if len(matrix) == 0:
-        #         return False
-
-        # # 3. Si c'est un tableau NumPy 2D
-        # if isinstance(matrix, np.ndarray):
-        #     if matrix.ndim != 2:
-        #         return False
-        #     return matrix.shape[0] == matrix.shape[1]
-
-        # # 4. Si c'est une liste de listes / tuple
-        # n_rows = len(matrix)
-        # return all(
-        #     isinstance(row, (list, tuple, np.ndarray)) and len(row) == n_rows 
-        #     for row in matrix
-        # )
-
     
     line_plot_indices = []
     for i in range(len(y_list)):
@@ -315,29 +341,55 @@ def plotTemplate(x, y,
             and y_list[i] is not None
             and len(x_list[i]) == len(y_list[i]) + 1
         )
-        histogramRequested = isHistogram[i] if isHistogramPerPlot else isHistogram
-        useHistogram = hasExtraEdge if not isHistogramPerPlot and not histogramRequested else bool(histogramRequested)
+        hasIncompatibleLengths_exceptOne = (
+            not is2Dmap
+            and y_list[i] is not None
+            and len(x_list[i]) != len(y_list[i])
+            and not hasExtraEdge
+        )
 
+        histogramRequested     = bool(isHistogram[i][0]) if isHistogramPerPlot else isHistogram[0]
+        trueHistogramRequested = bool(isHistogram[i][1]) if isHistogramPerPlot else isHistogram[1]
+        useHistogram           = histogramRequested or bool(hasIncompatibleLengths_exceptOne)
+        contourRequested       = bool(isContour[i]) if isContourPerPlot else isContour
 
         if is2Dmap:
-            plotFunction = ax.pcolormesh if y_list[i] is not None else ax.imshow
-            xToPlot = x_list[i]
-            yToPlot = y_list[i]
+            # xs, ys : coordonnées 2D (même shape que Z, ou +1 pour des bins) ou None
+            xxs, yys, Z = to_grid_map(x_list[i], y_list[i])
+
+            if xxs is None:                                   # pas de coordonnées
+                plotFunction = ax.contour if contourRequested else ax.imshow
+                xyToPlot, zToPlot = None, Z                   # valeurs seules
+            else:
+                if contourRequested:
+                    plotFunction = ax.contour
+                    if xxs.shape != Z.shape:                  # bins -> centres 2D (contour les exige)
+                        xxs = 0.25 * (xxs[1:, 1:] + xxs[:-1, 1:] + xxs[1:, :-1] + xxs[:-1, :-1])
+                        yys = 0.25 * (yys[1:, 1:] + yys[:-1, 1:] + yys[1:, :-1] + yys[:-1, :-1])
+                else:
+                    plotFunction = ax.pcolormesh
+                xyToPlot, zToPlot = (xxs, yys), Z
+        elif hasIncompatibleLengths_exceptOne:
+            plotFunction = ax.hist
+            yToPlot = x_list[i]
+            xToPlot = y_list[i]
+            kwargsTmp["rwidth"]=binWidth
         elif hasExtraEdge:
             x_edges = np.asarray(x_list[i])
             widths = np.diff(x_edges)
-            # x_centers = x_edges[:-1] + widths / 2
             x_centers = mean_array(x_edges, isLog=isLog[0]) # On prend le milieu de chaque bin
             if useHistogram:
-                plotFunction = ax.bar
-                xToPlot, yToPlot = doNeedToTakeOutPoints(x_centers, y_list[i], separatePointsThreshold)
-                kwargsTmp["width"] = widths - np.min(widths) * (1 - binWidth)
+                if trueHistogramRequested:
+                    plotFunction = ax.bar
+                    xToPlot, yToPlot = doNeedToTakeOutPoints(x_centers, y_list[i], separatePointsThreshold)
+                    kwargsTmp["width"] = widths - np.min(widths) * (1 - binWidth)
+                else:
+                    plotFunction = ax.stairs
+                    yToPlot, xToPlot = x_list[i], y_list[i]
             else:
+                # Si len_x=len_y+1 mais qu'on demande pas d'histograme:
                 plotFunction = ax.errorbar if any(hasErrors) else ax.plot
                 xToPlot, yToPlot = doNeedToTakeOutPoints(x_centers, y_list[i], separatePointsThreshold)
-        elif useHistogram:
-            plotFunction = ax.hist
-            xToPlot, yToPlot = x_list[i], y_list[i]
         else:
             plotFunction = ax.errorbar if any(hasErrors) else ax.plot
             xToPlot, yToPlot = doNeedToTakeOutPoints(x_list[i], y_list[i], separatePointsThreshold)
@@ -352,6 +404,7 @@ def plotTemplate(x, y,
             and yerr_list[i] is not None
             and (xerr_list is None or xerr_list[i] is None)
         )
+        # TODO voir dessous comment c'est utilisé le fill_between
         if useFillBetween:
             plotFunction = ax.fill_between
 
@@ -385,35 +438,38 @@ def plotTemplate(x, y,
             plot_args = (xToPlot, yToPlot) if line_format is None else (xToPlot, yToPlot, line_format)
             out = ax.plot(*plot_args, **line_kwargs)
             line.append(out[0])
-        elif useHistogram and not hasExtraEdge and not is2Dmap:
-            out = plotFunction(yToPlot, bins=xToPlot, **kwargsTmp)
-            line.append(out[2][0])
+        # elif useHistogram and not hasExtraEdge and not is2Dmap: # TODO
+        # elif plotFunction.__name__=="hist": # TODO
+        #     out = plotFunction(yToPlot, **kwargsTmp)
+        #     line.append(out[2][0])
         elif is2Dmap:
-            if y_list[i] is not None:
-                values = np.asarray(y_list[i])
-                x_axis, y_axis = get_grid_axes(x_list[i])
-                direct_shapes = {
-                    (len(y_axis), len(x_axis)),
-                    (len(y_axis) - 1, len(x_axis) - 1),
-                }
-                if values.shape not in direct_shapes:
-                    values = values.T
-                # axe z en log
-                if len(isLog)==3 and isLog[2]:
-                    norm=matplotlib.colors.LogNorm(vmin=values.min() if not np.isclose(values.min(), 0.0) else values.max() * 1e-6, vmax=values.max())
-                else:
-                    norm=None
-                out = plotFunction(x_axis, y_axis, values, norm=norm, **kwargsTmp)
+            # print(f"[Debug] {plotFunction.__name__}")
+
+            # axe z en log
+            if len(isLog) == 3 and isLog[2]:
+                vmin = zToPlot.min() if not np.isclose(zToPlot.min(), 0.0) else zToPlot.max() * 1e-6
+                norm = matplotlib.colors.LogNorm(vmin=vmin, vmax=zToPlot.max())
             else:
-                out = plotFunction(xToPlot, **kwargsTmp)
-            map_label = legend[i] if i < len(legend) and legend[i] is not None else ''
-            cbar=ax.figure.colorbar(out, ax=ax, label=map_label)
-            cbar.set_label(map_label, fontsize=fontSize)
-            cbar.ax.tick_params(labelsize=fontSize)
+                norm = None
+
+            if xyToPlot is None:                      # pas de coordonnées : imshow(Z) / contour(Z)
+                out = plotFunction(zToPlot, norm=norm, **kwargsTmp)
+            else:
+                out = plotFunction(*xyToPlot, zToPlot, norm=norm, **kwargsTmp)
+
+            if i < len(legend) and legend[i] is not None: # Pas de cbar si legend[i] est None
+                map_label = legend[i] if legend[i] else None # Si string pas vide
+                # cbar = ax.figure.colorbar(out, ax=ax, label=map_label)
+                cbar = ax.figure.colorbar(out, ax=ax, label=map_label, pad=0.02)
+                cbar.ax.tick_params(labelsize=fontSize)
+                cbar.set_label(map_label, fontsize=fontSize)
         else:
+            # print(f"[Debug] {plotFunction.__name__}")
             out = plotFunction(xToPlot, yToPlot, **kwargsTmp)
             if isinstance(out, list):
                 line.append(out[0])
+            elif plotFunction.__name__=="hist":
+                line.append(out[2][0])
             else:
                 line.append(out)
         if len(line) > line_count:
@@ -440,52 +496,18 @@ def plotTemplate(x, y,
             ax.annotate(**annotationConfig)
 
     if title is not None:
-        ax.set_title(title)
-
-    
-    # for i in range(len(x) if isXListOfList else 1):
-    #     if isXListOfList: # None si on veut graphe avec ou sans analytique
-    #         xToPlot, yToPlot=doNeedToTakeOutPoints(x[i], y[i], separatePointsThreshold)
-
-    #         # Selecting only kwargs of interest
-    #         kwargsTmp=extractKWArgs(len(x), **kwargs)[i][0]
-
-    #         # Add errors to kwargs
-    #         for j, axxis in enumerate([{'x':xerr}, {'y':yerr}]):
-    #             key, value = list(axxis.keys())[0], list(axxis.values())[0]
-    #             if hasErrors.bools[j] and not(value[i] is None): kwargsTmp[f'{key}err']=value
-
-    #         line.append(plotFunction(xToPlot, yToPlot, **kwargsTmp)[0]) # extractKWArgs sépare les kwargs spécifiques et génériques
-    #     elif not(isXListOfList):
-    #         xToPlot, yToPlot=doNeedToTakeOutPoints(x, y, separatePointsThreshold)
-
-    #         # Add errors to kwargs
-    #         for j, axxis in enumerate([{'x':xerr}, {'y':yerr}]):
-    #             key, value = list(axxis.keys())[0], list(axxis.values())[0]
-    #             if hasErrors.bools[j] and not(value is None): kwargs[f'{key}err']=value
-
-    #         line.append(plotFunction(xToPlot, yToPlot, **kwargs)[0])
-
-    ##
-    # END
-    ##
-
+        ax.set_title(title, fontsize=fontSize)
 
     if isLog[0]:ax.set_xscale('log')
     if isLog[1]:ax.set_yscale('log')
-    # if isLog[3]:norm=LogNorm(vmin=sig.max() * 1e-6, vmax=sig.max())
 
     ax.set_xlabel(labelx, fontsize=fontSize)
     ax.set_ylabel(labely, fontsize=fontSize)
-    # ax.set_xticklabels(ax.get_xticklabels(), rotation=axisTicksRotation[0])
-    # ax.set_yticklabels(ax.get_yticklabels(), rotation=axisTicksRotation[1])
     ax.tick_params(axis="x", rotation=axisTicksRotation[0])
     ax.tick_params(axis="y", rotation=axisTicksRotation[1])
     ax.set_xlim([limit[0][0], limit[0][1]])
     ax.set_ylim([limit[1][0], limit[1][1]])
 
-    # print(line)
-    # print(legend)
     line_labels = [
         legend[i] for i in line_plot_indices
         if i < len(legend) and legend[i] is not None
