@@ -15,6 +15,7 @@ try:
 except ImportError:
     matplotlib.use("Agg")  # Repli automatique si Qt n'est pas disponible
 
+LIST_TYPES = (list, np.ndarray, pandas.Series, tuple)
 
 mainPathName = Path(sys.modules["__main__"].__file__).resolve()
 callerPath = mainPathName.parent
@@ -34,7 +35,7 @@ def extractKWArgs(desiredLength=0,/, **kwargs): # transforme kwargs of list into
 
     listOfKWArgsIfIsList=[[] for _ in range(desiredLength)]
     for key, value in kwargs.items():
-        if isinstance(value, list):
+        if isinstance(value, LIST_TYPES):
             if desiredLength<len(value):
                 value=value[:desiredLength]
             elif desiredLength>len(value):
@@ -157,7 +158,6 @@ def plotTemplate(x, y,
     #       }]
 
 
-    LIST_TYPES = (list, np.ndarray, pandas.Series, tuple)
 
 
     # Distinguish a 2D grid (two coordinate axes plus a value matrix) from
@@ -289,7 +289,7 @@ def plotTemplate(x, y,
         print("[plotTemplate] : it looks like you are trying to plot multiple 2Dmaps on the same plot, please be carefull on those dangerous lands")
 
     # Si on a une gridMaps dans les x values, alors les kwargs sont spécifique à chaque "plot.line"
-    if any(gridMaps) and len(gridMaps)!=1 and not all(isinstance(val, list) for val in kwargs.values()):
+    if any(gridMaps) and len(gridMaps)!=1 and not all(isinstance(val, LIST_TYPES) for val in kwargs.values()):
         raise KeyError("plotTemplate : it looks like you are trying to plot a 2Dmap with other lines types, please care that the kwargs are all designed as list with None values for each plot that does not have it in its function definition.")
 
     # Extract kwargs once
@@ -415,6 +415,7 @@ def plotTemplate(x, y,
             if not is2Dmap and hasErrors[j] and err_list[i] is not None:
                 kwargsTmp[f'{key}err'] = err_list[i]
 
+        print(f"[Debug] {plotFunction.__name__}")
         if useFillBetween:
             y_error = np.asarray(yerr_list[i])
             if y_error.ndim == 2 and y_error.shape[0] == 2:
@@ -464,7 +465,6 @@ def plotTemplate(x, y,
                 cbar.ax.tick_params(labelsize=fontSize)
                 cbar.set_label(map_label, fontsize=fontSize)
         else:
-            # print(f"[Debug] {plotFunction.__name__}")
             out = plotFunction(xToPlot, yToPlot, **kwargsTmp)
             if isinstance(out, list):
                 line.append(out[0])
