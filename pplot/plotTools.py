@@ -3,6 +3,7 @@ import os
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.pyplot import Figure
+from matplotlib.ticker import FuncFormatter, StrMethodFormatter
 import matplotlib
 import inspect
 import re
@@ -105,7 +106,7 @@ def plotTemplate(x, y,
                 isContour = False,
                 separatePointsThreshold=0, fillBetweenThreshold=100, fillBetweenAlpha=0.2, binWidth=1, grids=[{'which':'major', 'axis':'both'}], limit=[[None, None],[None, None]], axisTicksRotation:list[float, float]=[0,0],
                 fontSize=12,
-                plotSize=[None, None], showPlot=True,
+                plotSize=[None, None], showPlot=True, closeFig=True,
                 axvlines:list[dict] | None=None, axhlines:list[dict] | None=None,
                 axfillbetween:list[dict] | None=None, annotations:list[dict] | None=None,
                 title = None,
@@ -286,7 +287,7 @@ def plotTemplate(x, y,
 
     if sum(gridMaps)>=2:
         # raise TypeError("[plotTemplate] : it looks like you are trying to plot multiple 2Dmaps on the same plot, cmon man, what are you doing ???")
-        print("[plotTemplate] : it looks like you are trying to plot multiple 2Dmaps on the same plot, please be carefull on those dangerous lands")
+        print("[plotTemplate] It looks like you are trying to plot multiple 2Dmaps on the same plot, please be carefull on those dangerous lands")
 
     # Si on a une gridMaps dans les x values, alors les kwargs sont spécifique à chaque "plot.line"
     if any(gridMaps) and len(gridMaps)!=1 and not all(isinstance(val, LIST_TYPES) for val in kwargs.values()):
@@ -415,7 +416,7 @@ def plotTemplate(x, y,
             if not is2Dmap and hasErrors[j] and err_list[i] is not None:
                 kwargsTmp[f'{key}err'] = err_list[i]
 
-        print(f"[Debug] {plotFunction.__name__}")
+        # print(f"[Debug] {plotFunction.__name__}")
         if useFillBetween:
             y_error = np.asarray(yerr_list[i])
             if y_error.ndim == 2 and y_error.shape[0] == 2:
@@ -444,10 +445,8 @@ def plotTemplate(x, y,
         #     out = plotFunction(yToPlot, **kwargsTmp)
         #     line.append(out[2][0])
         elif is2Dmap:
-            # print(f"[Debug] {plotFunction.__name__}")
-
             # axe z en log
-            if len(isLog) == 3 and isLog[2]:
+            if len(isLog) == 3 and (isinstance(isLog[2], LIST_TYPES) and isLog[2][i]) or (not isinstance(isLog[2], LIST_TYPES) and isLog[2]):
                 vmin = zToPlot.min() if not np.isclose(zToPlot.min(), 0.0) else zToPlot.max() * 1e-6
                 norm = matplotlib.colors.LogNorm(vmin=vmin, vmax=zToPlot.max())
             else:
@@ -519,8 +518,12 @@ def plotTemplate(x, y,
         ]
         ax.legend(line_handles, line_labels, fontsize=fontSize*0.75)
 
-    ax.tick_params(axis='x', labelsize=fontSize)
+
+    ax.tick_params(axis="x", labelsize=fontSize)
     ax.tick_params(axis='y', labelsize=fontSize)
+    ax.xaxis.set_major_formatter(StrMethodFormatter("{x:g}"))
+    ax.yaxis.set_major_formatter(StrMethodFormatter("{x:g}"))
+
 
     for config in grids:
         ax.grid(**config)
@@ -536,6 +539,7 @@ def plotTemplate(x, y,
             formatt="jpg"
         saveIMG(fig, saveNamee, formatt, savePath)
     if showPlot: plt.show()
+    if closeFig: plt.close(fig)
     return fig, ax
     
 
