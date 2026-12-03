@@ -291,7 +291,7 @@ def plotTemplate(x, y,
 
     # Si on a une gridMaps dans les x values, alors les kwargs sont spécifique à chaque "plot.line"
     if any(gridMaps) and len(gridMaps)!=1 and not all(isinstance(val, LIST_TYPES) for val in kwargs.values()):
-        raise KeyError("plotTemplate : it looks like you are trying to plot a 2Dmap with other lines types, please care that the kwargs are all designed as list with None values for each plot that does not have it in its function definition.")
+        raise KeyError("plotTemplate : It looks like you are trying to plot a 2Dmap with other lines types, please care that the kwargs are all designed as list with None values for each plot that does not have it in its function definition.")
 
     # Extract kwargs once
     kwargs_list = extractKWArgs(len(y_list), **kwargs) if isYListOfList else [kwargs]
@@ -328,6 +328,8 @@ def plotTemplate(x, y,
             return False
         return all(isinstance(row, LIST_TYPES) and len(row) == len(matrix)for row in matrix)
 
+
+    # TODO implémenter l'utilisation d'histogrammes si on donne les edges
     
     line_plot_indices = []
     for i in range(len(y_list)):
@@ -375,10 +377,21 @@ def plotTemplate(x, y,
             yToPlot = x_list[i]
             xToPlot = y_list[i]
             kwargsTmp["rwidth"]=binWidth
-        elif hasExtraEdge:
+        elif hasExtraEdge or useHistogram: # Si on veut histogram et len x == len y, ou automatiquement histogram si len x=len y+1
             x_edges = np.asarray(x_list[i])
-            widths = np.diff(x_edges)
-            x_centers = mean_array(x_edges, isLog=isLog[0]) # On prend le milieu de chaque bin
+            if hasExtraEdge:
+                widths = np.diff(x_edges)
+                x_centers = mean_array(x_edges, isLog=isLog[0]) # On prend le milieu de chaque bin
+            else: # len x == len y
+                x = np.asarray(x_edges, dtype=float)  # longueur N
+                diff = np.diff(x)
+                x_edgesOfBins = np.empty(len(x) + 1, dtype=float)
+                x_edgesOfBins[1:-1] = 0.5 * (x[:-1] + x[1:])
+                x_edgesOfBins[0] = x[0] - 0.5 * diff[0]
+                x_edgesOfBins[-1] = x[-1] + 0.5 * diff[-1]
+                x_centers=mean_array(x_edgesOfBins, isLog=isLog[0])
+                widths = np.diff(x_edgesOfBins)
+
             if useHistogram:
                 if trueHistogramRequested:
                     plotFunction = ax.bar
