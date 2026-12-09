@@ -1,4 +1,4 @@
 Installation:
 
-cd smth/Common
+cd smth/Common\\
 pip install .
