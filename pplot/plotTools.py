@@ -400,7 +400,10 @@ def plotTemplate(x, y,
                     kwargsTmp["width"] = widths - np.min(widths) * (1 - binWidth)
                 else:
                     plotFunction = ax.stairs
-                    yToPlot, xToPlot = x_list[i], y_list[i]
+                    if hasExtraEdge:
+                        yToPlot, xToPlot = x_list[i], y_list[i]
+                    else:
+                        yToPlot, xToPlot = x_edgesOfBins, y_list[i]
             else:
                 # Si len_x=len_y+1 mais qu'on demande pas d'histograme:
                 plotFunction = ax.errorbar if any(hasErrors) else ax.plot
