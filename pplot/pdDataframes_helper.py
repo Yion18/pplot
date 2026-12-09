@@ -1,7 +1,7 @@
 import re
 import ast
 
-print('[pdDataframes_helper:] TODO améliorer la fonction pour litteral eval')
+# print('[pdDataframes_helper:] TODO améliorer la fonction pour litteral eval')
 
 def df_stringToLiteraleval(df):
     def safe_literal_eval(x):
