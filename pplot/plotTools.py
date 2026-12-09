@@ -158,7 +158,8 @@ def plotTemplate(x, y,
     #           "linestyle": "--"
     #       }]
 
-
+    # HIDDEN KWARGS:
+    # cman_norm = (min:float, max:float)   # choisir les bornes de la norm
 
 
     # Distinguish a 2D grid (two coordinate axes plus a value matrix) from
@@ -459,11 +460,15 @@ def plotTemplate(x, y,
         #     line.append(out[2][0])
         elif is2Dmap:
             # axe z en log
-            if len(isLog) == 3 and (isinstance(isLog[2], LIST_TYPES) and isLog[2][i]) or (not isinstance(isLog[2], LIST_TYPES) and isLog[2]):
+            norm = kwargsTmp.pop("cman_norm", None)
+            if norm is None and (len(isLog) == 3 and (isinstance(isLog[2], LIST_TYPES) and isLog[2][i]) or (not isinstance(isLog[2], LIST_TYPES) and isLog[2])):
                 vmin = zToPlot.min() if not np.isclose(zToPlot.min(), 0.0) else zToPlot.max() * 1e-6
                 norm = matplotlib.colors.LogNorm(vmin=vmin, vmax=zToPlot.max())
-            else:
-                norm = None
+            elif norm is not None:
+                if not isinstance(norm, LIST_TYPES) or any([element is None for element in norm]):
+                    raise ValueError(f"Bro, cman_norm should be a list of two elements: {norm}")
+                vmin = norm[0] if not np.isclose(zToPlot.min(), 0.0) else norm[1] * 1e-6
+                norm = matplotlib.colors.LogNorm(vmin=vmin, vmax=norm[1])
 
             if xyToPlot is None:                      # pas de coordonnées : imshow(Z) / contour(Z)
                 out = plotFunction(zToPlot, norm=norm, **kwargsTmp)
