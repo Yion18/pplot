@@ -1,6 +1,6 @@
 Installation:
 
 ```
-cd smth/Common
+cd /pth/to/pplot
 pip install .
 ```
