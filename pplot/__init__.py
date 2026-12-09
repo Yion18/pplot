@@ -1,6 +1,5 @@
 # pplot/__init__.py
 
-from .plotTemplate import *
 from .classD import *
 from .classModifier import *
 from .common import *
